@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WA Panel Pro</title>
+
+<style>
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: white;
+    margin: 0;
+}
+
+/* TAB */
+.tabs {
+    display: flex;
+    justify-content: space-around;
+    background: #1e293b;
+    padding: 15px 0;
+    font-weight: bold;
+}
+
+.tab {
+    cursor: pointer;
+    opacity: 0.6;
+}
+
+.tab.active {
+    color: #22c55e;
+    opacity: 1;
+    border-bottom: 3px solid #22c55e;
+    padding-bottom: 5px;
+}
+
+/* CONTAINER */
+.container {
+    padding: 15px;
+}
+
+/* INPUT */
+textarea {
+    width: 100%;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    padding: 10px;
+    border: none;
+    background: #020617;
+    color: white;
+}
+
+button {
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    cursor: pointer;
+}
+
+/* SEARCH */
+.search-box {
+    display: flex;
+    background: #020617;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 15px;
+}
+
+.search-box input {
+    flex: 1;
+    background: none;
+    border: none;
+    color: white;
+    outline: none;
+}
+
+/* CARD */
+.card {
+    background: #020617;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 12px;
+    border: 1px solid #1e293b;
+    display: flex;
+    justify-content: space-between;
+}
+
+.status {
+    font-size: 11px;
+}
+
+.belum { color: #facc15; }
+.chat { color: #22c55e; }
+.selesai { color: #38bdf8; }
+
+.btn-group {
+    display: flex;
+    gap: 5px;
+}
+
+.wa { background: #22c55e; color: white; }
+.undo { background: #64748b; color: white; }
+</style>
+</head>
+
+<body>
+
+<!-- TAB + COUNTER -->
+<div class="tabs">
+    <div class="tab active" onclick="setTab('semua', this)">
+        Semua (<span id="countSemua">0</span>)
+    </div>
+    <div class="tab" onclick="setTab('selesai', this)">
+        Selesai (<span id="countSelesai">0</span>)
+    </div>
+    <div class="tab" onclick="setTab('belum', this)">
+        Belum (<span id="countBelum">0</span>)
+    </div>
+</div>
+
+<div class="container">
+
+<textarea id="bulkInput" placeholder="Tempel nomor / link WA..."></textarea>
+<button onclick="addNumbers()">+ Tambah</button>
+
+<div class="search-box">
+    <input type="text" id="search" placeholder="Cari nomor...">
+</div>
+
+<div id="list"></div>
+
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("wa_final")) || [];
+let currentTab = "semua";
+
+function save() {
+    localStorage.setItem("wa_final", JSON.stringify(data));
+}
+
+function extractNumbers(text) {
+    return text.match(/628[0-9]{6,15}/g) || [];
+}
+
+function addNumbers() {
+    const input = document.getElementById("bulkInput").value;
+    let nums = extractNumbers(input);
+
+    nums = [...new Set(nums)];
+
+    nums.forEach(n => {
+        if (!data.find(d => d.num === n)) {
+            data.push({ num: n, status: "belum" });
+        }
+    });
+
+    document.getElementById("bulkInput").value = "";
+    save();
+    render();
+}
+
+function chat(num) {
+    const now = Date.now();
+
+    data = data.map(d => 
+        d.num === num ? {...d, status: "chat", lastChat: now} : d
+    );
+
+    save();
+    render();
+
+    window.open("https://wa.me/" + num, "_blank");
+}
+
+function setTab(tab, el) {
+    currentTab = tab;
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    render();
+}
+
+function autoFinish() {
+    const now = Date.now();
+
+    data = data.map(d => {
+        if (d.status === "chat" && d.lastChat) {
+            if (now - d.lastChat > 1000) {
+                return {...d, status: "selesai"};
+            }
+        }
+        return d;
+    });
+
+    save();
+    render();
+}
+
+setInterval(autoFinish, 1000);
+
+/* COUNTER */
+function updateCount() {
+    const semua = data.length;
+    const selesai = data.filter(d => d.status === "selesai").length;
+    const belum = data.filter(d => d.status === "belum").length;
+
+    document.getElementById("countSemua").innerText = semua;
+    document.getElementById("countSelesai").innerText = selesai;
+    document.getElementById("countBelum").innerText = belum;
+}
+
+function render() {
+    updateCount();
+
+    const list = document.getElementById("list");
+    const search = document.getElementById("search").value;
+
+    list.innerHTML = "";
+
+    data
+    .filter(d => d.num.includes(search))
+    .filter(d => {
+        if (currentTab === "semua") return true;
+        if (currentTab === "belum") return d.status === "belum";
+        if (currentTab === "selesai") return d.status === "selesai";
+    })
+    .forEach(d => {
+        list.innerHTML += `
+        <div class="card">
+            <div>
+                ${d.num}
+                <div class="status ${d.status}">
+                    ${d.status.toUpperCase()}
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="wa" onclick="chat('${d.num}')">Chat</button>
+                <button class="undo" onclick="reset('${d.num}')">Reset</button>
+            </div>
+        </div>
+        `;
+    });
+}
+
+function reset(num) {
+    data = data.map(d => d.num === num ? {...d, status: "belum"} : d);
+    save();
+    render();
+}
+
+document.getElementById("search").addEventListener("input", render);
+
+render();
+</script>
+
+</body>
+  </html>
